@@ -9,7 +9,32 @@ permissions:
   contents: write
 
 jobs:
+  # Create the draft release ONCE. If every build job created its own (as
+  # tauri-action does when given only a tag), parallel jobs race and end up
+  # with several drafts for the same tag, each holding a few of the installers.
+  create-release:
+    name: Create draft release
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - id: release
+        env:
+          GH_TOKEN: ${{ secrets.CLYP_SECRET }}
+        run: |
+          # Reuse an existing draft for this tag (re-run), otherwise create one.
+          ID=$(gh api "repos/${{ github.repository }}/releases?per_page=100" \
+                 --jq '[.[] | select(.tag_name == "${{ github.ref_name }}" and .draft)][0].id // empty')
+          if [ -z "$ID" ]; then
+            ID=$(gh api "repos/${{ github.repository }}/releases" \
+                   -f tag_name="${{ github.ref_name }}" -f name="Clyp ${{ github.ref_name }}" \
+                   -F draft=true --jq .id)
+          fi
+          echo "Draft release id: $ID"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: create-release
     strategy:
       fail-fast: false
       matrix:
@@ -118,9 +143,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.CLYP_SECRET }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Clyp ${{ github.ref_name }}
-          releaseDraft: true
+          releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}
 
       # Verify what users actually download: mount the DMG and inspect the app
@@ -156,10 +179,17 @@ jobs:
 
   publish:
     name: Publish release
-    needs: build
+    needs: [create-release, build]
     runs-on: ubuntu-latest
     steps:
-      - name: Publish the draft release
+      - name: Publish the draft release (only if every installer is attached)
         env:
           GH_TOKEN: ${{ secrets.CLYP_SECRET }}
-        run: gh release edit "${{ github.ref_name }}" --repo "${{ github.repository }}" --draft=false --latest
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        run: |
+          ASSETS=$(gh api "repos/${{ github.repository }}/releases/$RELEASE_ID" --jq '.assets[].name')
+          echo "Attached assets:"; echo "$ASSETS" | sed 's/^/  /'
+          for pattern in '_aarch64\.dmg$' '_x64\.dmg$' '_x64-setup\.exe$' '_amd64\.AppImage$' '_amd64\.deb$'; do
+            echo "$ASSETS" | grep -Eq "$pattern" || { echo "::error::Release is missing an installer matching $pattern; leaving it as a draft."; exit 1; }
+          done
+          gh api -X PATCH "repos/${{ github.repository }}/releases/$RELEASE_ID" -F draft=false -f make_latest=true --jq '"Published: " + .html_url'
