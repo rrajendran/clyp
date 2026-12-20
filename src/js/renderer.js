@@ -345,11 +345,11 @@ function createHistoryItemHTML(item, index) {
     : '<span></span>';
   // Popup: long text gets a "View full" badge and opens a sheet.
   // Big window: long text and images open the inspector pane instead (no badge).
-  const lengthy = IS_POPUP && item.type !== 'image' && isLengthyContent(item.content);
-  const inspectable = !IS_POPUP && isInspectable(item);
+  const lengthy = IS_POPUP && !item.sensitive && item.type !== 'image' && isLengthyContent(item.content);
+  const inspectable = !IS_POPUP && !item.sensitive && isInspectable(item);
 
   return `
-    <div class="history-item ${selected ? 'selected' : ''} ${item.pinned ? 'pinned' : ''} ${item.id === inspectedId ? 'inspected' : ''}" role="option" aria-selected="${selected}" data-index="${index}" data-id="${escapeHtml(item.id)}">
+    <div class="history-item ${selected ? 'selected' : ''} ${item.pinned ? 'pinned' : ''} ${item.sensitive ? 'sensitive' : ''} ${item.id === inspectedId ? 'inspected' : ''}" role="option" aria-selected="${selected}" data-index="${index}" data-id="${escapeHtml(item.id)}">
       <div class="item-header">
         <div class="item-type">${ICONS[item.type] || ICONS.text}<span>${TYPE_LABELS[item.type] || escapeHtml(item.type)}</span></div>
         <div class="item-actions">

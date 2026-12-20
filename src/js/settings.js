@@ -51,6 +51,10 @@ function populateSettings() {
   $('autoDeleteDays').value = settings.autoDeleteDays || 30;
   $('deletePinnedItems').checked = !!settings.deletePinnedItems;
   toggleAutoDeleteDays(!!settings.autoDeleteHistory);
+  $('protectSensitive').checked = settings.protectSensitive !== false;
+  $('sensitiveAction').value = settings.sensitiveAction || 'expire';
+  $('sensitiveExpireMinutes').value = settings.sensitiveExpireMinutes || 5;
+  toggleSensitiveControls(settings.protectSensitive !== false, settings.sensitiveAction || 'expire');
 
   // Shortcuts
   if (!isRecordingShortcut) $('shortcut').value = formatShortcut(settings.shortcut || defaultShortcut());
@@ -83,6 +87,11 @@ function setupSettingsListeners() {
   bindToggle('captureFiles', 'captureFiles');
   bindToggle('autoDeleteHistory', 'autoDeleteHistory', toggleAutoDeleteDays);
   bindToggle('deletePinnedItems', 'deletePinnedItems');
+  bindToggle('protectSensitive', 'protectSensitive', (on) => toggleSensitiveControls(on, $('sensitiveAction').value));
+  $('sensitiveAction').addEventListener('change', async (e) => {
+    await updateSetting('sensitiveAction', e.target.value);
+    toggleSensitiveControls($('protectSensitive').checked, e.target.value);
+  });
 
   // Numbers (clamped to the ranges declared in the markup)
   const bindNumber = (id, key, toast) => $(id).addEventListener('change', async (e) => {
@@ -98,6 +107,7 @@ function setupSettingsListeners() {
   bindNumber('maxHistorySize', 'maxHistorySize', (n) => `History size set to ${n}`);
   bindNumber('maxContentSizeMB', 'maxContentSizeMB');
   bindNumber('autoDeleteDays', 'autoDeleteDays');
+  bindNumber('sensitiveExpireMinutes', 'sensitiveExpireMinutes');
 
   // Appearance
   const options = Array.from(document.querySelectorAll('.theme-option'));
@@ -356,4 +366,9 @@ async function checkForUpdates() {
     btn.disabled = false;
     btn.textContent = 'Check for Updates';
   }
+}
+
+function toggleSensitiveControls(enabled, action) {
+  document.getElementById('sensitiveAction').disabled = !enabled;
+  document.getElementById('sensitiveExpireMinutes').disabled = !enabled || action === 'skip';
 }

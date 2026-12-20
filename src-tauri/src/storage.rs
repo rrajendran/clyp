@@ -36,6 +36,12 @@ pub struct Item {
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_hash: Option<String>,
+    /// Looks like a secret; the list shows a masked `preview`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sensitive: bool,
+    /// Epoch ms after which the item is removed automatically (cleared by pinning).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -58,6 +64,11 @@ pub struct Settings {
     pub delete_pinned_items: bool,
     pub hide_dock_icon: bool,
     pub developer_tools: bool,
+    /// Detect secrets (keys, tokens, cards, passwords) in copied text.
+    pub protect_sensitive: bool,
+    /// What to do with a detected secret: `expire` (keep masked, then delete) or `skip` (never record).
+    pub sensitive_action: String,
+    pub sensitive_expire_minutes: u32,
 }
 
 pub fn default_shortcut() -> String {
@@ -86,6 +97,9 @@ impl Default for Settings {
             delete_pinned_items: false,
             hide_dock_icon: false,
             developer_tools: false,
+            protect_sensitive: true,
+            sensitive_action: "expire".into(),
+            sensitive_expire_minutes: 5,
         }
     }
 }
@@ -106,6 +120,10 @@ impl Settings {
         if !self.max_content_size_mb.is_finite() || self.max_content_size_mb < 0.0 {
             self.max_content_size_mb = 5.0;
         }
+        if !matches!(self.sensitive_action.as_str(), "expire" | "skip") {
+            self.sensitive_action = "expire".into();
+        }
+        self.sensitive_expire_minutes = self.sensitive_expire_minutes.clamp(1, 1440);
         if self.shortcut.trim().is_empty() {
             self.shortcut = default_shortcut();
         }
@@ -272,6 +290,18 @@ impl Store {
         true
     }
 
+    /// Remove sensitive items whose time is up. Returns `true` if anything went.
+    pub fn purge_expired(&mut self) -> bool {
+        let now = now_ms();
+        let before = self.history.len();
+        self.history.retain(|i| i.pinned || i.expires_at.map_or(true, |t| t > now));
+        let changed = self.history.len() != before;
+        if changed {
+            self.save();
+        }
+        changed
+    }
+
     /// Pinned items cannot be deleted.
     pub fn delete_item(&mut self, id: &str) -> Vec<Item> {
         if let Some(item) = self.history.iter().find(|i| i.id == id) {
@@ -287,6 +317,9 @@ impl Store {
     pub fn toggle_pin(&mut self, id: &str) -> Vec<Item> {
         if let Some(item) = self.history.iter_mut().find(|i| i.id == id) {
             item.pinned = !item.pinned;
+            if item.pinned {
+                item.expires_at = None; // pinning means "keep this"
+            }
             self.save();
         }
         self.history()
@@ -400,6 +433,8 @@ mod tests {
             pinned: false,
             tags: vec![],
             content_hash: None,
+            sensitive: false,
+            expires_at: None,
         }
     }
 
@@ -451,6 +486,29 @@ mod tests {
         let ids: Vec<_> = s.history().into_iter().map(|i| i.id).collect();
         assert_eq!(ids, vec!["2", "3"]);
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn expired_sensitive_items_are_purged_but_pinned_are_kept() {
+        let mut s = Store::in_memory();
+        let mut a = item("a", "secret-a");
+        a.sensitive = true;
+        a.expires_at = Some(now_ms() - 1);
+        let mut b = item("b", "secret-b");
+        b.sensitive = true;
+        b.expires_at = Some(now_ms() + 60_000);
+        let mut c = item("c", "secret-c");
+        c.expires_at = Some(now_ms() - 1);
+        s.add_item(a);
+        s.add_item(b);
+        s.add_item(c);
+        s.toggle_pin("c");
+        assert!(s.history().iter().find(|i| i.id == "c").unwrap().expires_at.is_none());
+        assert!(s.purge_expired());
+        let ids: Vec<String> = s.history().into_iter().map(|i| i.id).collect();
+        assert!(!ids.contains(&"a".to_string()));
+        assert!(ids.contains(&"b".to_string()) && ids.contains(&"c".to_string()));
+        assert!(!s.purge_expired());
     }
 
     #[test]

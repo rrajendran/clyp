@@ -357,6 +357,28 @@ impl Monitor {
     }
 
     fn add(&self, app: &AppHandle, kind: &str, content: String, preview: String, size: Option<ImageSize>) {
+        let settings = app.state::<AppState>().store.lock().unwrap().settings();
+        let mut preview = preview;
+        let mut sensitive = false;
+        let mut expires_at = None;
+        if kind != "image" && kind != "file" {
+            // Password managers flag their copies: never record those.
+            if crate::concealed::is_concealed() {
+                return;
+            }
+            if settings.protect_sensitive {
+                let visible = if kind == "html" { strip_html(&content) } else { content.clone() };
+                if let Some(found) = crate::sensitive::detect(&visible) {
+                    if settings.sensitive_action == "skip" {
+                        return;
+                    }
+                    let minutes = settings.sensitive_expire_minutes;
+                    sensitive = true;
+                    preview = crate::sensitive::masked_preview(found, Some(minutes));
+                    expires_at = Some(now_millis() + minutes as i64 * 60_000);
+                }
+            }
+        }
         let timestamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as i64)
@@ -372,6 +394,8 @@ impl Monitor {
             pinned: false,
             tags: vec![],
             content_hash: None,
+            sensitive,
+            expires_at,
         };
         let state = app.state::<AppState>();
         let (added, history) = {
@@ -383,6 +407,13 @@ impl Monitor {
             let _ = app.emit("history-updated", history);
         }
     }
+}
+
+fn now_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 fn encode_png(rgba: &[u8], w: u32, h: u32) -> Option<Vec<u8>> {

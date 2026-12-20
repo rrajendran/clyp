@@ -1,5 +1,7 @@
 mod clipboard;
 mod commands;
+mod concealed;
+mod sensitive;
 mod storage;
 mod tray;
 mod updater;
@@ -81,6 +83,25 @@ pub fn run() {
             }
             #[cfg(not(target_os = "macos"))]
             let _ = hide_dock;
+
+            // Sweep expired sensitive items.
+            {
+                let sweep = handle.clone();
+                std::thread::Builder::new()
+                    .name("clyp-expiry".into())
+                    .spawn(move || loop {
+                        std::thread::sleep(std::time::Duration::from_secs(10));
+                        let state = sweep.state::<AppState>();
+                        let history = {
+                            let mut store = state.store.lock().unwrap();
+                            store.purge_expired().then(|| store.history())
+                        };
+                        if let Some(h) = history {
+                            let _ = tauri::Emitter::emit(&sweep, "history-updated", h);
+                        }
+                    })
+                    .expect("failed to spawn expiry thread");
+            }
 
             windows::create_main(&handle)?;
             tray::create(&handle)?;

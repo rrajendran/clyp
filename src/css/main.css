@@ -175,6 +175,8 @@
 .tag { padding: 0 7px; font-size: var(--fs-caption); font-weight: 500; line-height: 18px; color: var(--accent); background: var(--accent-soft); border-radius: 999px; }
 .item-timestamp { margin-left: auto; font-size: var(--fs-caption); color: var(--text-3); font-variant-numeric: tabular-nums; }
 
+.history-item.sensitive .item-content { color: var(--text-3); font-style: italic; letter-spacing: 0.02em; }
+
 /* ---- empty state ---- */
 .empty-state { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; text-align: center; color: var(--text-3); }
 .empty-state.visible { display: flex; }

@@ -158,6 +158,23 @@
             </div>
             <div class="group">
               <div class="setting-item">
+                <div class="setting-info"><label for="protectSensitive">Protect Sensitive Content</label><p>Detect API keys, tokens, private keys, card numbers and passwords. Copies marked secret by password managers are never recorded.</p></div>
+                <label class="toggle"><input type="checkbox" id="protectSensitive" role="switch"><span class="track"></span></label>
+              </div>
+              <div class="setting-item">
+                <div class="setting-info"><label for="sensitiveAction">When a Secret Is Detected</label><p>Keep it masked for a short time, or never record it</p></div>
+                <select class="num" id="sensitiveAction">
+                  <option value="expire">Mask and auto-remove</option>
+                  <option value="skip">Never record</option>
+                </select>
+              </div>
+              <div class="setting-item">
+                <div class="setting-info"><label for="sensitiveExpireMinutes">Auto-Remove After (Minutes)</label><p>Pinning an item keeps it</p></div>
+                <input class="num" type="number" id="sensitiveExpireMinutes" min="1" max="1440" step="1">
+              </div>
+            </div>
+            <div class="group">
+              <div class="setting-item">
                 <div class="setting-info"><label>Clear History</label><p>Remove everything from clipboard history.</p></div>
                 <button class="btn danger" id="clearAllData">Clear…</button>
               </div>
