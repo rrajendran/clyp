@@ -69,7 +69,9 @@ fn register_shortcut(app: &AppHandle, accel: &str) -> Option<String> {
         Err(e) => {
             let fallback = crate::storage::default_shortcut();
             let _ = try_register(&fallback);
-            Some(format!("Could not register \"{accel}\" ({e}). Using {fallback} instead."))
+            Some(format!(
+                "Could not register \"{accel}\" ({e}). Using {fallback} instead."
+            ))
         }
     }
 }
@@ -95,7 +97,11 @@ fn apply_effects(app: &AppHandle, s: &Settings) -> Option<String> {
 fn sync_autostart(app: &AppHandle, enabled: bool) {
     let manager = app.autolaunch();
     if manager.is_enabled().unwrap_or(false) != enabled {
-        let _ = if enabled { manager.enable() } else { manager.disable() };
+        let _ = if enabled {
+            manager.enable()
+        } else {
+            manager.disable()
+        };
     }
 }
 
@@ -120,7 +126,12 @@ pub fn apply_startup(app: &AppHandle) {
 }
 
 pub fn apply_settings_patch(app: &AppHandle, patch: Value) -> Result<Option<String>, String> {
-    let settings = app.state::<AppState>().store.lock().unwrap().update_settings(&patch)?;
+    let settings = app
+        .state::<AppState>()
+        .store
+        .lock()
+        .unwrap()
+        .update_settings(&patch)?;
     let warning = apply_effects(app, &settings);
     let _ = app.emit("settings-changed", &settings);
     Ok(warning)
@@ -162,7 +173,8 @@ pub fn copy_to_clipboard(
     keep: Option<bool>,
 ) -> Result<bool, String> {
     let payload = Payload::from_value(&content);
-    let wrote_image = clipboard::write_payload(&payload).map_err(|e| format!("copy failed: {e}"))?;
+    let wrote_image =
+        clipboard::write_payload(&payload).map_err(|e| format!("copy failed: {e}"))?;
     // The monitor keeps running (so nothing the user copies next is missed);
     // it just must not capture Clyp's own write as a new item.
     if wrote_image {
@@ -248,7 +260,9 @@ pub fn open_external(app: AppHandle, url: String) -> Result<bool, String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("only http(s) links can be opened".into());
     }
-    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())?;
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())?;
     Ok(true)
 }
 
@@ -271,11 +285,47 @@ pub async fn download_update(app: AppHandle) -> Value {
     let current = app.package_info().version.to_string();
     let result = tauri::async_runtime::spawn_blocking(move || updater::check(&current)).await;
     match result {
-        Ok(Ok(info)) if info.available => match app.opener().open_url(info.download_url, None::<&str>) {
-            Ok(()) => json!({ "success": true }),
-            Err(e) => json!({ "success": false, "error": e.to_string() }),
-        },
+        Ok(Ok(info)) if info.available => {
+            match app.opener().open_url(info.download_url, None::<&str>) {
+                Ok(()) => json!({ "success": true }),
+                Err(e) => json!({ "success": false, "error": e.to_string() }),
+            }
+        }
         Ok(Ok(_)) => json!({ "success": false, "error": "No update available" }),
+        Ok(Err(e)) => json!({ "success": false, "error": e }),
+        Err(e) => json!({ "success": false, "error": e.to_string() }),
+    }
+}
+
+/// Download the newest installer and install it in place, then relaunch.
+/// Falls back to opening the download in the browser where that is not possible.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Value {
+    let current = app.package_info().version.to_string();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let info = updater::check(&current)?;
+        if !info.available {
+            return Err("No update available".to_string());
+        }
+        let outcome = updater::install(&info.download_url)?;
+        Ok((info, outcome))
+    })
+    .await;
+    match result {
+        Ok(Ok((_, updater::Installed::ExitNow))) => {
+            let handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(600));
+                handle.exit(0);
+            });
+            json!({ "success": true, "installing": true })
+        }
+        Ok(Ok((info, updater::Installed::Unsupported(_)))) => {
+            match app.opener().open_url(info.download_url, None::<&str>) {
+                Ok(()) => json!({ "success": true, "installing": false }),
+                Err(e) => json!({ "success": false, "error": e.to_string() }),
+            }
+        }
         Ok(Err(e)) => json!({ "success": false, "error": e }),
         Err(e) => json!({ "success": false, "error": e.to_string() }),
     }
@@ -294,7 +344,9 @@ pub fn prompt_for_update(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio_sleep(Duration::from_secs(5)).await;
         let current = app.package_info().version.to_string();
-        let Ok(Ok(info)) = tauri::async_runtime::spawn_blocking(move || updater::check(&current)).await else {
+        let Ok(Ok(info)) =
+            tauri::async_runtime::spawn_blocking(move || updater::check(&current)).await
+        else {
             return;
         };
         if !info.available {
@@ -302,12 +354,20 @@ pub fn prompt_for_update(app: &AppHandle) {
         }
         let handle = app.clone();
         app.dialog()
-            .message(format!("Version {} is available.\n\nDownload it now?", info.version))
+            .message(format!(
+                "Version {} is available.\n\nInstall it now? Clyp will restart.",
+                info.version
+            ))
             .title("Update Available")
-            .buttons(MessageDialogButtons::OkCancelCustom("Download".into(), "Later".into()))
-            .show(move |download| {
-                if download {
-                    let _ = handle.opener().open_url(info.download_url, None::<&str>);
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Install".into(),
+                "Later".into(),
+            ))
+            .show(move |install| {
+                if install {
+                    tauri::async_runtime::spawn(async move {
+                        let _ = install_update(handle).await;
+                    });
                 }
             });
     });

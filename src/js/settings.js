@@ -352,10 +352,11 @@ async function checkForUpdates() {
   try {
     const result = await window.clyp.checkForUpdates();
     if (result.available) {
-      if (await window.clyp.confirm(`Version ${result.version} is available.\n\nOpen the download now?`)) {
-        const dl = await window.clyp.downloadUpdate();
-        if (dl && dl.success) showToast('Opening download…', 'success');
-        else showToast(`Download failed: ${(dl && dl.error) || 'unknown error'}`, 'error');
+      if (await window.clyp.confirm(`Version ${result.version} is available.\n\nInstall it now? Clyp will restart.`)) {
+        btn.textContent = 'Installing…';
+        const dl = await window.clyp.installUpdate();
+        if (dl && dl.success) showToast(dl.installing ? 'Installing update… Clyp will restart' : 'Opening download…', 'success');
+        else showToast(`Update failed: ${(dl && dl.error) || 'unknown error'}`, 'error');
       }
     } else {
       showToast('You’re up to date', 'success');

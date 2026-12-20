@@ -131,6 +131,7 @@ pub fn run() {
             commands::get_app_version,
             commands::check_for_updates,
             commands::download_update,
+            commands::install_update,
             commands::set_start_on_boot,
         ])
         .build(tauri::generate_context!())
@@ -143,7 +144,10 @@ pub fn run() {
         }
         // Clicking the Dock icon brings the popup up.
         #[cfg(target_os = "macos")]
-        tauri::RunEvent::Reopen { has_visible_windows, .. } if !has_visible_windows => {
+        tauri::RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } if !has_visible_windows => {
             commands::show_popup_default(app_handle);
         }
         tauri::RunEvent::Exit => {

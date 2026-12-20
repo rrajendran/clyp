@@ -75,6 +75,7 @@
     getAppVersion: () => invoke('get_app_version'),
     checkForUpdates: () => invoke('check_for_updates'),
     downloadUpdate: () => invoke('download_update'),
+    installUpdate: () => invoke('install_update'),
     confirm: (message, title = 'Clyp') =>
       tauri.dialog.confirm(message, { title, kind: 'warning' }),
 

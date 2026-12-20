@@ -12,16 +12,16 @@ test('up to date: says so, never asks to download', async () => {
   await click(ui);
   assert.ok(names(ui).includes('check_for_updates'));
   assert.ok(!names(ui).includes('dialog.confirm'));
-  assert.ok(!names(ui).includes('download_update'));
+  assert.ok(!names(ui).includes('install_update'));
   assert.match(toast(ui), /up to date/i);
 });
 
 test('update available + user accepts: version is shown, download starts', async () => {
-  const ui = await load('settings.html', { handlers: { check_for_updates: async () => AVAILABLE, download_update: async () => ({ success: true }) } });
+  const ui = await load('settings.html', { handlers: { check_for_updates: async () => AVAILABLE, install_update: async () => ({ success: true }) } });
   await click(ui);
   const ask = ui.calls.find((c) => c.cmd === 'dialog.confirm');
   assert.ok(ask.args.message.includes('2.0.0'), 'dialog names the new version');
-  assert.ok(names(ui).includes('download_update'));
+  assert.ok(names(ui).includes('install_update'));
   assert.match(toast(ui), /Opening download/);
 });
 
@@ -29,7 +29,7 @@ test('update available + user declines: nothing is downloaded', async () => {
   const ui = await load('settings.html', { confirm: false, handlers: { check_for_updates: async () => AVAILABLE } });
   await click(ui);
   assert.ok(names(ui).includes('dialog.confirm'));
-  assert.ok(!names(ui).includes('download_update'));
+  assert.ok(!names(ui).includes('install_update'));
 });
 
 test('check failure: error toast and the button works again', async () => {
@@ -39,13 +39,13 @@ test('check failure: error toast and the button works again', async () => {
   const btn = ui.doc.getElementById('checkUpdatesBtn');
   assert.equal(btn.disabled, false);
   assert.equal(btn.textContent, 'Check for Updates');
-  assert.ok(!names(ui).includes('download_update'));
+  assert.ok(!names(ui).includes('install_update'));
 });
 
 test('download failure: reports the reason', async () => {
-  const ui = await load('settings.html', { handlers: { check_for_updates: async () => AVAILABLE, download_update: async () => ({ success: false, error: 'No update available' }) } });
+  const ui = await load('settings.html', { handlers: { check_for_updates: async () => AVAILABLE, install_update: async () => ({ success: false, error: 'No update available' }) } });
   await click(ui);
-  assert.match(toast(ui), /Download failed: No update available/);
+  assert.match(toast(ui), /Update failed: No update available/);
 });
 
 test('button shows progress and is disabled while a check is running', async () => {
