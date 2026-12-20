@@ -1,6 +1,6 @@
 {
   "name": "clyp",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Fast, Private, Cross-Platform Clipboard Manager",
   "author": "Clyp rameshchinnu61@gmail.com",
   "license": "MIT",
@@ -15,7 +15,11 @@
     "test": "npm run test:ui && cargo test --manifest-path src-tauri/Cargo.toml",
     "tauri": "tauri",
     "generate-icons": "./scripts/generate-icons.sh",
-    "test:ui": "node scripts/run-ui-tests.js"
+    "test:ui": "node scripts/run-ui-tests.js",
+    "android:build": "cd android && ./gradlew assembleDebug",
+    "android:install": "cd android && ./gradlew installDebug",
+    "ios:project": "cd ios && xcodegen generate",
+    "ios:build": "cd ios && xcodebuild -project Clyp.xcodeproj -scheme Clyp -sdk iphonesimulator -derivedDataPath build build"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.0",
